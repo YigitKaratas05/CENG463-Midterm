@@ -1,4 +1,4 @@
-"""CENG463 reproducible experiments. Test labels are used only in final_evaluation()."""
+"""CENG463 reproducible experiments. Test performance is computed only in final_evaluation(); labels also define fixed stratified partitions."""
 import os
 os.environ.setdefault('OMP_NUM_THREADS','1')
 os.environ.setdefault('OPENBLAS_NUM_THREADS','1')
@@ -115,7 +115,7 @@ def main():
     S['configs']=configs; S['cv_fold_scores']=cv_scores
     (ROOT/'results/search_spaces.json').write_text(json.dumps({n:{k:[str(a) for a in v] for k,v in g.items()} for n,(_,g) in specs.items()},indent=2))
     # Explicit target-derived INVALID feature, only training and validation; no test.
-    valid=clone(models['Logistic']).fit(X[tr],y[tr]); invalid=pipe(DecisionTreeClassifier(random_state=SEED))
+    valid=pipe(DecisionTreeClassifier(random_state=SEED)).fit(X[tr],y[tr]); invalid=clone(valid)
     invalid.fit(np.c_[X[tr],y[tr]],y[tr])
     S['leakage']={'valid_validation_macro_f1':f1_score(y[va],valid.predict(X[va]),average='macro'),'INVALID_target_feature_validation_macro_f1':f1_score(y[va],invalid.predict(np.c_[X[va],y[va]]),average='macro')}
     save('leakage',[S['leakage']])
@@ -186,7 +186,7 @@ def main():
         b=brng.integers(len(va),size=len(va)); delta.append(f1_score(y[va][b],pa[b],average='macro',labels=np.arange(10),zero_division=0)-f1_score(y[va][b],pb[b],average='macro',labels=np.arange(10),zero_division=0))
     S['bootstrap']={'pair':'KNN minus Logistic','resamples':2000,'estimate':f1_score(y[va],pa,average='macro')-f1_score(y[va],pb,average='macro'),'ci_low':float(np.percentile(delta,2.5)),'ci_high':float(np.percentile(delta,97.5))}; save('paired_bootstrap',[S['bootstrap']])
     plt.hist(delta,bins=35,color='#24577d'); plt.axvline(0,color='black'); plt.xlabel('Paired difference in validation Macro-F1: KNN - Logistic'); plt.ylabel('Bootstrap resamples'); fig('bootstrap')
-    # Explicit, preregistered within code utility rules; frozen before test.
+    # Explicit utility rules specified in code before this run; frozen before test.
     subjective={'Logistic':(4,4),'NaiveBayes':(4,5),'KNN':(3,5),'Forest':(2,3)}
     decision=[]
     for name in candidates:
@@ -210,6 +210,7 @@ def main():
     # Refresh the illustrative tree with compact, readable node labels.
     import subprocess
     subprocess.run([sys.executable,str(ROOT/'code/plot_small_tree.py')],check=True)
+    subprocess.run([sys.executable,str(ROOT/'code/plot_validation_confusions.py')],check=True)
     S['elapsed_seconds']=time.time()-start; S['seed']=SEED; S['split_sizes']={'classification':[len(tr),len(va),len(te)],'regression':[len(rtr),len(rva),len(rte)]}
     S['environment']={'python':sys.version,'platform':platform.platform(),'machine':platform.machine(),'processor':platform.processor(),'logical_cpus':os.cpu_count(),'sklearn':sklearn.__version__,'numpy':np.__version__,'pandas':pd.__version__,'scipy':scipy.__version__,'matplotlib':matplotlib.__version__,'threads':1}
     (ROOT/'results/summary.json').write_text(json.dumps(S,indent=2,default=lambda v:v.item() if hasattr(v,'item') else str(v)))
